@@ -100,9 +100,13 @@ async fn run() -> anyhow::Result<()> {
     tracing::info!("Config cache initialized");
 
     // Start gateway shards.
-    let shards =
-        twilight_gateway::create_recommended(&client, config, |_id, builder| builder.build())
-            .await?;
+    let shard_count = client.gateway().authed().await?.model().await?.shards;
+
+    let shards: Vec<Shard> = std::iter::repeat_n(config, shard_count as usize)
+        .zip(twilight_gateway::bucket(0, 1, shard_count))
+        .map(|(config, shard_id)| Shard::with_config(shard_id, config))
+        .collect();
+
     let shard_len = shards.len();
     let mut senders = Vec::with_capacity(shard_len);
     let mut tasks = Vec::with_capacity(shard_len);

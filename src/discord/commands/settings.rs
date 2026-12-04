@@ -10,10 +10,9 @@ use twilight_model::channel::message::component::{
 };
 use twilight_model::channel::message::{EmojiReactionType, MessageFlags};
 use twilight_model::guild::Permissions;
-use twilight_model::http::interaction::{InteractionResponse, InteractionResponseType};
 use twilight_model::oauth::ApplicationIntegrationType;
-use twilight_util::builder::InteractionResponseDataBuilder;
 use twilight_util::builder::command::CommandBuilder;
+use twilight_util::builder::interaction_response::ChannelMessageBuilder;
 use twilight_util::builder::message::{
     ActionRowBuilder, ContainerBuilder, SelectMenuBuilder, SelectMenuOptionBuilder,
     SeparatorBuilder, TextDisplayBuilder,
@@ -55,15 +54,10 @@ impl SettingsCommand {
             .unwrap_or(false);
 
         if !has_permission {
-            let response = InteractionResponse {
-                kind: InteractionResponseType::ChannelMessageWithSource,
-                data: Some(
-                    InteractionResponseDataBuilder::new()
-                        .content("❌ You need **Manage Server** permission to use this command.")
-                        .flags(MessageFlags::EPHEMERAL)
-                        .build(),
-                ),
-            };
+            let response = ChannelMessageBuilder::new()
+                .content("❌ You need **Manage Server** permission to use this command.")
+                .flags(MessageFlags::EPHEMERAL)
+                .build();
 
             client
                 .interaction(ctx.application_id)
@@ -75,17 +69,11 @@ impl SettingsCommand {
 
         // Get current server configuration
         let config = cache::load().get_or_fetch(guild_id.get()).await?;
-
         let settings_container = Self::construct_container(&config);
-        let data = InteractionResponseDataBuilder::new()
+        let response = ChannelMessageBuilder::new()
             .components([Component::Container(settings_container)])
             .flags(MessageFlags::IS_COMPONENTS_V2 | MessageFlags::EPHEMERAL)
             .build();
-
-        let response = InteractionResponse {
-            kind: InteractionResponseType::ChannelMessageWithSource,
-            data: Some(data),
-        };
 
         client
             .interaction(ctx.application_id)
@@ -146,15 +134,10 @@ impl SettingsCommand {
             SettingsMenuType::HideOriginalEmbed => "✅ Original Link Preview updated".to_string(),
         };
 
-        let response_data = InteractionResponseDataBuilder::new()
+        let response = ChannelMessageBuilder::new()
             .content(confirmation_msg)
             .flags(MessageFlags::EPHEMERAL)
             .build();
-
-        let response = InteractionResponse {
-            kind: InteractionResponseType::ChannelMessageWithSource,
-            data: Some(response_data),
-        };
 
         client
             .interaction(ctx.application_id)

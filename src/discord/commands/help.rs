@@ -4,11 +4,10 @@ use twilight_http::Client;
 use twilight_model::application::command::{Command, CommandType};
 use twilight_model::application::interaction::{Interaction, InteractionContextType};
 use twilight_model::channel::message::MessageFlags;
-use twilight_model::http::interaction::{InteractionResponse, InteractionResponseType};
 use twilight_model::oauth::ApplicationIntegrationType;
-use twilight_util::builder::InteractionResponseDataBuilder;
 use twilight_util::builder::command::CommandBuilder;
 use twilight_util::builder::embed::EmbedBuilder;
+use twilight_util::builder::interaction_response::ChannelMessageBuilder;
 
 pub struct HelpCommand;
 
@@ -37,15 +36,10 @@ impl HelpCommand {
             ")
             .build();
 
-        let data = InteractionResponseDataBuilder::new()
+        let response = ChannelMessageBuilder::new()
             .embeds([embed])
             .flags(MessageFlags::EPHEMERAL)
             .build();
-
-        let response = InteractionResponse {
-            kind: InteractionResponseType::ChannelMessageWithSource,
-            data: Some(data),
-        };
 
         client
             .interaction(ctx.application_id)

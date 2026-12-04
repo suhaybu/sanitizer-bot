@@ -22,10 +22,10 @@ tokio = { version = "1.54", features = ["macros", "rt-multi-thread", "signal", "
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = [ "std", "time", "env-filter"] }
 # Twilight branch: main
-twilight-gateway = "0.17"
-twilight-http = "0.17"
-twilight-model = "0.17"
-twilight-util = { version = "0.17", features = [ "builder" ] }
+twilight-gateway = "0.18"
+twilight-http = "0.18"
+twilight-model = "0.18"
+twilight-util = { version = "0.18", features = [ "builder" ] }
 
 [profile.release]
 strip = true
