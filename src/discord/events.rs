@@ -33,23 +33,24 @@ pub async fn handle_event(event: Event, client: Arc<Client>) {
             }
         }
         Event::MessageCreate(ctx) => {
+            let message: &Message = &ctx;
             // Early exit if message is by the bot itself.
             if crate::BOT_USER_ID
                 .get()
-                .is_some_and(|&bot_id| ctx.0.author.id == bot_id)
+                .is_some_and(|&bot_id| message.author.id == bot_id)
                 // Or if the message content has no URL & is not a reply
                 // Note:
                 //      Messages without URL are expected in SanitizerMode::ManualMention,
                 //      such messages can mention the bot in a reply where the message
                 //      referenced (replied to) has a valid URL.
-                || (!utils::contains_url(&ctx.0.content) && !(ctx.0.kind == MessageType::Reply))
+                || (!utils::contains_url(&message.content) && message.kind != MessageType::Reply)
                 // Special case: if message contains `-x`, ignore the message completely.
-                || ctx.0.content.contains("-x")
+                || message.content.contains("-x")
             {
                 return;
             }
 
-            if let Err(e) = handle_on_message(ctx.0, &client).await {
+            if let Err(e) = handle_on_message(message, &client).await {
                 tracing::error!(?e, "Failed to handle Event::MessageCreate")
             }
         }
@@ -161,7 +162,7 @@ async fn handle_reaction_add(reaction: GatewayReaction, client: &Client) -> anyh
 }
 
 /// Handles twilight_gateway::Event::MessageCreate events.
-async fn handle_on_message(message: Message, client: &Client) -> anyhow::Result<()> {
+async fn handle_on_message(message: &Message, client: &Client) -> anyhow::Result<()> {
     // Retrieves guild_id, else early exits.
     let Some(guild_id) = message.guild_id else {
         sanitize::process_message(&message, client, None).await?;
