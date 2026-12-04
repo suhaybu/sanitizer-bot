@@ -13,9 +13,8 @@ use twilight_model::channel::message::{Component, MessageFlags, MessageType};
 use twilight_model::gateway::GatewayReaction;
 use twilight_model::gateway::payload::incoming::MessageDelete;
 use twilight_model::guild::Permissions;
-use twilight_model::http::interaction::{InteractionResponse, InteractionResponseType};
 use twilight_model::id::Id;
-use twilight_util::builder::InteractionResponseDataBuilder;
+use twilight_util::builder::interaction_response::ChannelMessageBuilder;
 use twilight_util::builder::message::{ContainerBuilder, TextDisplayBuilder};
 
 use crate::db::{MessageAuthor, ResponseMap, ServerConfig};
@@ -322,14 +321,11 @@ async fn handle_delete_button(interaction: &Interaction, client: &Client) -> any
                     .build(),
             )
             .build();
-        let data = InteractionResponseDataBuilder::new()
+
+        let response = ChannelMessageBuilder::new()
             .components([Component::Container(container)])
             .flags(MessageFlags::IS_COMPONENTS_V2 | MessageFlags::EPHEMERAL)
             .build();
-        let response = InteractionResponse {
-            kind: InteractionResponseType::ChannelMessageWithSource,
-            data: Some(data),
-        };
 
         client
             .interaction(interaction.application_id)
