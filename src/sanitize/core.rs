@@ -4,8 +4,8 @@ use anyhow::{Context, Ok};
 use regex::{Regex, RegexSet, RegexSetBuilder};
 
 // Regex's for capturing urls.
-const INSTAGRAM_URL_PATTERN: &str =
-    r"(?i)https?://(?:www\.)?instagram\.com/(?P<type>reels?|p)(?P<data>/[^/\s?)\]`|]+)";
+// Instagram: matches direct post/reel links, and /share/... links (resolved later).
+const INSTAGRAM_URL_PATTERN: &str = r"(?i)https?://(?:www\.)?instagram\.com/(?:(?P<type>reels?|p)(?P<data>/[^/\s?)\]`|]+)|share(?P<share>(?:/(?:reels?|p))?/[^/\s?)\]`|]+))";
 
 const REDDIT_URL_PATTERN: &str = r#"(?xi)
     https?://
@@ -126,6 +126,12 @@ impl UrlProcessor {
     }
 
     pub async fn capture_url(mut self) -> Option<Self> {
+        // Instagram share links (/share/...) are redirects to the real post.
+        // Swap them for the real URL before running the normal capture logic.
+        if matches!(self.platform, Platform::Instagram) {
+            self.resolve_instagram_share().await;
+        }
+
         let regex = &INDIVIDUAL_REGEXES[self.platform as usize];
         let captures = regex.captures(&self.user_input)?;
 
@@ -137,6 +143,8 @@ impl UrlProcessor {
         match self.platform {
             Platform::Instagram => {
                 tracing::debug!("Successfully matched the platform: Instagram");
+                // If the share link could not be resolved, `type` is missing
+                // and this returns None (handled as a processing failure).
                 let post_type = captures.name("type")?.as_str();
                 let data = captures.name("data")?.as_str();
                 let clean_url = format!(
@@ -292,6 +300,8 @@ impl UrlProcessor {
         }
     }
 
+    /// Returns the original URL found in the input. For Instagram share links
+    /// that were resolved in `capture_url`, this is the real (clean) post URL.
     pub fn get_original_url(&self) -> Option<String> {
         tracing::debug!("Getting original url");
         let regex = &INDIVIDUAL_REGEXES[self.platform as usize];
@@ -310,6 +320,63 @@ impl UrlProcessor {
         // 1. Before url, odd number of pipes
         // 2. After url, at least one pipe
         pipes_before % 2 == 1 && pipes_after
+    }
+
+    /// If the input contains an Instagram /share/ link, replaces it with the
+    /// real post URL it redirects to. Only the matched range is replaced, so
+    /// surrounding text (e.g. spoiler pipes) stays intact.
+    async fn resolve_instagram_share(&mut self) {
+        let regex = &INDIVIDUAL_REGEXES[Platform::Instagram as usize];
+        let Some(caps) = regex.captures(&self.user_input) else {
+            return;
+        };
+        if caps.name("share").is_none() {
+            return;
+        }
+
+        let m = caps.get(0).expect("group 0 always exists");
+        let (start, end, share_url) = (m.start(), m.end(), m.as_str().to_string());
+
+        match Self::follow_redirects(&share_url).await {
+            Some(real_url) => {
+                tracing::debug!("Resolved Instagram share link to {}", real_url);
+                self.user_input.replace_range(start..end, &real_url);
+            }
+            None => tracing::warn!("Could not resolve Instagram share link"),
+        }
+    }
+
+    /// Follows up to 5 redirects manually and returns the first URL that
+    /// matches the direct Instagram post/reel pattern (query string stripped
+    /// by the regex).
+    async fn follow_redirects(url: &str) -> Option<String> {
+        let client = reqwest::Client::builder()
+            .user_agent("Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com/)")
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(std::time::Duration::from_secs(5))
+            .build()
+            .ok()?;
+        let regex = &INDIVIDUAL_REGEXES[Platform::Instagram as usize];
+
+        let mut current = reqwest::Url::parse(url).ok()?;
+        for _ in 0..5 {
+            let response = client.get(current.clone()).send().await.ok()?;
+            if !response.status().is_redirection() {
+                return None;
+            }
+
+            let location = response.headers().get("location")?.to_str().ok()?;
+            // `join` handles both absolute and relative redirect targets.
+            current = current.join(location).ok()?;
+
+            if let Some(caps) = regex.captures(current.as_str())
+                && caps.name("type").is_some()
+            {
+                return Some(caps.get(0)?.as_str().to_string());
+            }
+        }
+
+        None
     }
 
     /// Retrieve's the author name by attempting to curl the url and parse the output.

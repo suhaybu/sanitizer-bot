@@ -137,26 +137,23 @@ impl SanitizeCommand {
             }
         };
 
-        let original_url = url
-            .get_original_url()
-            .expect("Original URL could not be retrieved.");
+        // capture_url resolves Instagram share links to the real post URL, so
+        // get_original_url must run after it to return the resolved, clean link.
+        let processed = url.capture_url().await.and_then(|captures| {
+            let original_url = captures.get_original_url()?;
+            let output = captures.format_output()?;
+            Some((original_url, output))
+        });
 
-        let output = match url
-            .capture_url()
-            .await
-            .and_then(|captures| captures.format_output())
-        {
-            Some(output) => output,
-            None => {
-                client
-                    .interaction(ctx.application_id)
-                    .update_response(&ctx.token)
-                    .content(Some(
-                        "Oops! For some unknown reason, I was unable to process the URL.",
-                    ))
-                    .await?;
-                return Ok(());
-            }
+        let Some((original_url, output)) = processed else {
+            client
+                .interaction(ctx.application_id)
+                .update_response(&ctx.token)
+                .content(Some(
+                    "Oops! For some unknown reason, I was unable to process the URL.",
+                ))
+                .await?;
+            return Ok(());
         };
 
         let add_delete_button = ctx.is_guild()

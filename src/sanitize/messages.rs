@@ -53,13 +53,15 @@ pub async fn process_message(
             continue;
         };
 
-        let Some(original_url) = url.get_original_url() else {
-            tracing::error!("Original URL was not found.");
-            continue;
-        };
-
         let Some(captures) = url.capture_url().await else {
             return Err(anyhow::anyhow!("Failed to process URL"));
+        };
+
+        // Must come after capture_url so share links are already resolved
+        // to the real (clean) URL.
+        let Some(original_url) = captures.get_original_url() else {
+            tracing::error!("Original URL was not found.");
+            continue;
         };
 
         let Some(output) = captures.format_output() else {
